@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yahoo Finance Dashboard</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Yahoo Finance Dashboard</h1>
+      <p class="subtitle">Market data powered by Yahoo Finance</p>
+      <div class="currency-toggle">
+        <button class="currency-btn active" data-currency="USD">$ USD</button>
+        <button class="currency-btn" data-currency="INR">₹ INR</button>
+      </div>
+    </header>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="news">News & Sentiment</button>
+      <button class="tab-btn" data-tab="income">Income Statement</button>
+      <button class="tab-btn" data-tab="balance">Balance Sheet</button>
+      <button class="tab-btn" data-tab="cashflow">Cash Flow</button>
+      <button class="tab-btn" data-tab="dividends">Dividends</button>
+      <button class="tab-btn" data-tab="splits">Splits</button>
+      <button class="tab-btn" data-tab="indian">Indian Stocks</button>
+    </div>
+
+    <!-- News & Sentiment -->
+    <section class="tab-panel active" id="tab-news">
+      <h2>News & Sentiment</h2>
+      <form id="form-news">
+        <div class="form-row">
+          <input type="text" id="news-symbol" placeholder="Symbol (e.g. IBM)" required />
+          <button type="submit">Fetch</button>
+        </div>
+      </form>
+      <div class="status" id="status-news"></div>
+      <div class="result" id="result-news"></div>
+    </section>
+
+    <!-- Income Statement -->
+    <section class="tab-panel" id="tab-income">
+      <h2>Income Statement</h2>
+      <form id="form-income">
+        <div class="form-row">
+          <input type="text" id="income-symbol" placeholder="Symbol (e.g. IBM)" required />
+          <button type="submit">Fetch</button>
+        </div>
+      </form>
+      <div class="status" id="status-income"></div>
+      <div class="period-toggle" id="income-toggle" style="display:none">
+        <button class="period-btn active" data-period="annual">Annual</button>
+        <button class="period-btn" data-period="quarterly">Quarterly</button>
+      </div>
+      <div class="income-chart-wrap" id="income-chart-wrap" style="display:none">
+        <canvas id="income-chart"></canvas>
+      </div>
+      <div class="ratio-section" id="income-ratios" style="display:none"></div>
+      <div class="result" id="result-income"></div>
+    </section>
+
+    <!-- Balance Sheet -->
+    <section class="tab-panel" id="tab-balance">
+      <h2>Balance Sheet</h2>
+      <form id="form-balance">
+        <div class="form-row">
+          <input type="text" id="balance-symbol" placeholder="Symbol (e.g. IBM)" required />
+          <button type="submit">Fetch</button>
+        </div>
+      </form>
+      <div class="status" id="status-balance"></div>
+      <div class="period-toggle" id="balance-toggle" style="display:none">
+        <button class="period-btn active" data-period="annual">Annual</button>
+        <button class="period-btn" data-period="quarterly">Quarterly</button>
+      </div>
+      <div class="income-chart-wrap" id="balance-chart-wrap" style="display:none">
+        <canvas id="balance-chart"></canvas>
+      </div>
+      <div class="ratio-section" id="balance-ratios" style="display:none"></div>
+      <div class="result" id="result-balance"></div>
+    </section>
+
+    <!-- Cash Flow -->
+    <section class="tab-panel" id="tab-cashflow">
+      <h2>Cash Flow</h2>
+      <form id="form-cashflow">
+        <div class="form-row">
+          <input type="text" id="cashflow-symbol" placeholder="Symbol (e.g. IBM)" required />
+          <button type="submit">Fetch</button>
+        </div>
+      </form>
+      <div class="status" id="status-cashflow"></div>
+      <div class="period-toggle" id="cashflow-toggle" style="display:none">
+        <button class="period-btn active" data-period="annual">Annual</button>
+        <button class="period-btn" data-period="quarterly">Quarterly</button>
+      </div>
+      <div class="income-chart-wrap" id="cashflow-chart-wrap" style="display:none">
+        <canvas id="cashflow-chart"></canvas>
+      </div>
+      <div class="ratio-section" id="cashflow-ratios" style="display:none"></div>
+      <div class="result" id="result-cashflow"></div>
+    </section>
+
+    <!-- Dividends -->
+    <section class="tab-panel" id="tab-dividends">
+      <h2>Corporate Actions - Dividends</h2>
+      <form id="form-dividends">
+        <div class="form-row">
+          <input type="text" id="dividends-symbol" placeholder="Symbol (e.g. IBM)" required />
+          <button type="submit">Fetch</button>
+        </div>
+      </form>
+      <div class="status" id="status-dividends"></div>
+      <div class="period-toggle" id="dividends-toggle" style="display:none">
+        <button class="period-btn active" data-period="annual">Annual</button>
+        <button class="period-btn" data-period="quarterly">Quarterly</button>
+      </div>
+      <div class="ratio-section" id="dividends-stats" style="display:none"></div>
+      <div class="income-chart-wrap" id="dividends-chart-wrap" style="display:none">
+        <canvas id="dividends-chart"></canvas>
+      </div>
+      <div class="result" id="result-dividends"></div>
+    </section>
+
+    <!-- Splits -->
+    <section class="tab-panel" id="tab-splits">
+      <h2>Corporate Actions - Splits</h2>
+      <form id="form-splits">
+        <div class="form-row">
+          <input type="text" id="splits-symbol" placeholder="Symbol (e.g. IBM)" required />
+          <button type="submit">Fetch</button>
+        </div>
+      </form>
+      <div class="status" id="status-splits"></div>
+      <div class="ratio-section" id="splits-stats" style="display:none"></div>
+      <div class="result" id="result-splits"></div>
+    </section>
+
+    <!-- Indian Stocks -->
+    <section class="tab-panel" id="tab-indian">
+      <h2>Indian Stock Market</h2>
+      <div class="indian-controls">
+        <div class="indian-index-btns">
+          <button class="index-btn active" data-index="all">NIFTY 500 + MICROCAP (~750)</button>
+          <button class="index-btn" data-index="nifty500">NIFTY 500</button>
+          <button class="index-btn" data-index="microcap">NIFTY MICROCAP 250</button>
+          <button class="index-btn" data-index="midcap">NIFTY MIDCAP 150</button>
+          <button class="index-btn" data-index="smallcap">NIFTY SMALLCAP 250</button>
+          <button class="index-btn index-btn-all" data-index="all-listed">All NSE Listed (~1800)</button>
+        </div>
+        <input type="text" id="indian-search" placeholder="Search symbol or company…" />
+        <button id="indian-load-btn" type="button">Load</button>
+      </div>
+      <div class="status" id="status-indian"></div>
+      <div class="ratio-section" id="indian-summary" style="display:none"></div>
+      <div class="result" id="result-indian"></div>
+    </section>
+  </div>
+
+  <script src="app.js?v=5"></script>
+</body>
+</html>
