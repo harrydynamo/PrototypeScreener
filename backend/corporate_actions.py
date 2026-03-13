@@ -14,8 +14,9 @@ class CorporateActionsDividends:
         ticker = yf.Ticker(symbol)
         divs = ticker.dividends.reset_index()
         divs.columns = ["date", "amount"]
-        data = json.loads(divs.to_json(orient="records", date_format="iso"))
-        return {"symbol": symbol.upper(), "data": data}
+        data     = json.loads(divs.to_json(orient="records", date_format="iso"))
+        currency = (ticker.fast_info.currency or "USD").upper()
+        return {"symbol": symbol.upper(), "currency": currency, "data": data}
 
 
 class CorporateActionsSplits:

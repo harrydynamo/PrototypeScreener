@@ -1,8 +1,8 @@
 const API = "http://localhost:8080/api";
 
 // ── Currency ───────────────────────────────────────────────
-let _currencyRate = 1;
-let _currencyCode = "USD";
+let _currencyRate = 83.5;  // will be updated from API on load
+let _currencyCode = "INR";
 
 async function loadExchangeRate() {
   try {
@@ -28,6 +28,9 @@ document.querySelectorAll(".currency-btn").forEach(btn => {
     if (_dividendsData) showDividendsPeriod(document.querySelector("#dividends-toggle .period-btn.active")?.dataset.period || "annual");
   });
 });
+
+// Load real exchange rate on startup (default is INR)
+loadExchangeRate().then(rate => { _currencyRate = rate; });
 
 // ── Tab switching ──────────────────────────────────────────
 document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -156,30 +159,38 @@ document.getElementById("form-news").addEventListener("submit", async (e) => {
 let _incomeData  = null;
 let _incomeChart = null;
 
-function formatValue(val) {
+function formatValue(val, dataCurrency = "USD") {
   if (val === null || val === undefined) return '<span class="nil">—</span>';
   if (typeof val === "number") {
     if (_currencyCode === "INR") {
-      const inr    = val * _currencyRate;
+      // If data is already INR, use as-is; otherwise convert USD → INR
+      const inr    = dataCurrency === "INR" ? val : val * _currencyRate;
       const crores = inr / 1e7;
-      const absCr  = Math.abs(crores);
-      if (absCr >= 1e5) return "₹" + (crores / 1e5).toFixed(2) + " L Cr";
-      if (absCr >= 1)   return "₹" + crores.toFixed(2) + " Cr";
+      if (Math.abs(crores) >= 1) return "₹" + crores.toFixed(2) + " Cr";
       const lakhs = inr / 1e5;
       if (Math.abs(lakhs) >= 1) return "₹" + lakhs.toFixed(2) + " L";
       return "₹" + inr.toFixed(2);
     }
-    const abs = Math.abs(val);
-    if (abs >= 1e9)  return "$" + (val / 1e9).toFixed(2) + " B";
-    if (abs >= 1e6)  return "$" + (val / 1e6).toFixed(2) + " M";
-    if (abs >= 1e3)  return "$" + (val / 1e3).toFixed(2) + " K";
-    return "$" + val.toFixed(2);
+    // USD display mode: convert INR data back to USD if needed
+    const usd = dataCurrency === "INR" ? val / (_currencyRate || 83.5) : val;
+    const abs = Math.abs(usd);
+    if (abs >= 1e9)  return "$" + (usd / 1e9).toFixed(2) + " B";
+    if (abs >= 1e6)  return "$" + (usd / 1e6).toFixed(2) + " M";
+    if (abs >= 1e3)  return "$" + (usd / 1e3).toFixed(2) + " K";
+    return "$" + usd.toFixed(2);
   }
   return val;
 }
 
 function chartUnit()    { return _currencyCode === "INR" ? "₹ Cr" : "$ B"; }
 function chartDivisor() { return _currencyCode === "INR" ? 1e7 : 1e9; }
+// Multiply raw data value → display-unit value, respecting data currency
+function chartMultiplier(dataCurrency) {
+  if (_currencyCode === "INR") {
+    return dataCurrency === "INR" ? 1 / 1e7 : _currencyRate / 1e7;
+  }
+  return dataCurrency === "INR" ? (1 / (_currencyRate || 83.5)) / 1e9 : 1 / 1e9;
+}
 
 function formatPeriod(iso) {
   if (!iso) return "";
@@ -196,7 +207,7 @@ const KEY_METRICS = [
   "Interest Expense", "Interest Income",
 ];
 
-function renderFinancialTable(reports) {
+function renderFinancialTable(reports, dataCurrency = "USD") {
   if (!reports || reports.length === 0) return '<p class="no-data">No data available.</p>';
 
   const dates   = reports.map(r => r[dateKey(r)] || "");
@@ -213,7 +224,7 @@ function renderFinancialTable(reports) {
     const cells = reports.map(r => {
       const v = r[key];
       const cls = typeof v === "number" && v < 0 ? " class=\"neg\"" : "";
-      return `<td${cls}>${formatValue(v)}</td>`;
+      return `<td${cls}>${formatValue(v, dataCurrency)}</td>`;
     }).join("");
     const highlight = KEY_METRICS.includes(key) ? " class=\"key-row\"" : "";
     return `<tr${highlight}><td class="metric-name">${key}</td>${cells}</tr>`;
@@ -232,27 +243,31 @@ function renderFinancialTable(reports) {
 const CHART_METRICS = ["Total Revenue", "Gross Profit", "Operating Income", "Net Income"];
 const CHART_COLORS  = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6"];
 
-function renderIncomeChart(reports) {
+function renderIncomeChart(reports, dataCurrency = "USD") {
   const wrap = document.getElementById("income-chart-wrap");
   wrap.style.display = "block";
 
   const labels   = reports.map(r => formatPeriod(r[dateKey(r)] || ""));
   const unit     = chartUnit();
+  const mult     = chartMultiplier(dataCurrency);
   const datasets = CHART_METRICS.map((metric, i) => ({
     label: metric,
     data: reports.map(r => {
       const v = r[metric];
-      return v != null ? +((v * _currencyRate) / chartDivisor()).toFixed(2) : null;
+      return v != null ? +(v * mult).toFixed(2) : null;
     }),
-    backgroundColor: CHART_COLORS[i] + "bb",
     borderColor: CHART_COLORS[i],
-    borderWidth: 1,
-    borderRadius: 4,
+    backgroundColor: CHART_COLORS[i] + "22",
+    borderWidth: 2,
+    tension: 0.3,
+    pointRadius: 4,
+    pointHoverRadius: 6,
+    fill: false,
   }));
 
   if (_incomeChart) _incomeChart.destroy();
   _incomeChart = new Chart(document.getElementById("income-chart"), {
-    type: "bar",
+    type: "line",
     data: { labels, datasets },
     options: {
       responsive: true,
@@ -302,11 +317,12 @@ function renderRatios(reports) {
 
 function showIncomePeriod(period) {
   if (!_incomeData) return;
-  const reports = period === "annual" ? _incomeData.annual_reports : _incomeData.quarterly_reports;
+  const reports  = period === "annual" ? _incomeData.annual_reports : _incomeData.quarterly_reports;
+  const currency = (_incomeData.currency || "USD").toUpperCase();
 
-  renderIncomeChart(reports);
+  renderIncomeChart(reports, currency);
   renderRatios(reports);
-  document.getElementById("result-income").innerHTML = renderFinancialTable(reports);
+  document.getElementById("result-income").innerHTML = renderFinancialTable(reports, currency);
 
   document.querySelectorAll("#income-toggle .period-btn").forEach(b => {
     b.classList.toggle("active", b.dataset.period === period);
@@ -365,27 +381,31 @@ const BALANCE_RATIO_DEFS = [
   { label: "Goodwill % Assets", fn: r => ratio(r["Goodwill"],                 r["Total Assets"]) },
 ];
 
-function renderBalanceChart(reports) {
+function renderBalanceChart(reports, dataCurrency = "USD") {
   const wrap = document.getElementById("balance-chart-wrap");
   wrap.style.display = "block";
 
   const labels   = reports.map(r => formatPeriod(r[dateKey(r)] || ""));
   const unit     = chartUnit();
+  const mult     = chartMultiplier(dataCurrency);
   const datasets = BALANCE_CHART_METRICS.map((metric, i) => ({
     label: metric,
     data: reports.map(r => {
       const v = r[metric];
-      return v != null ? +((v * _currencyRate) / chartDivisor()).toFixed(2) : null;
+      return v != null ? +(v * mult).toFixed(2) : null;
     }),
-    backgroundColor: BALANCE_CHART_COLORS[i] + "bb",
     borderColor: BALANCE_CHART_COLORS[i],
-    borderWidth: 1,
-    borderRadius: 4,
+    backgroundColor: BALANCE_CHART_COLORS[i] + "22",
+    borderWidth: 2,
+    tension: 0.3,
+    pointRadius: 4,
+    pointHoverRadius: 6,
+    fill: false,
   }));
 
   if (_balanceChart) _balanceChart.destroy();
   _balanceChart = new Chart(document.getElementById("balance-chart"), {
-    type: "bar",
+    type: "line",
     data: { labels, datasets },
     options: {
       responsive: true,
@@ -417,7 +437,7 @@ function renderBalanceRatios(reports) {
   el.innerHTML = `<div class="ratio-heading">Key Ratios — Most Recent Period</div>${cards}`;
 }
 
-function renderBalanceTable(reports) {
+function renderBalanceTable(reports, dataCurrency = "USD") {
   if (!reports || reports.length === 0) return '<p class="no-data">No data available.</p>';
 
   const dates   = reports.map(r => r[dateKey(r)] || "");
@@ -432,7 +452,7 @@ function renderBalanceTable(reports) {
     const cells = reports.map(r => {
       const v = r[key];
       const cls = typeof v === "number" && v < 0 ? " class=\"neg\"" : "";
-      return `<td${cls}>${formatValue(v)}</td>`;
+      return `<td${cls}>${formatValue(v, dataCurrency)}</td>`;
     }).join("");
     const highlight = BALANCE_KEY_METRICS.includes(key) ? " class=\"key-row\"" : "";
     return `<tr${highlight}><td class="metric-name">${key}</td>${cells}</tr>`;
@@ -449,11 +469,12 @@ function renderBalanceTable(reports) {
 
 function showBalancePeriod(period) {
   if (!_balanceData) return;
-  const reports = period === "annual" ? _balanceData.annual_reports : _balanceData.quarterly_reports;
+  const reports  = period === "annual" ? _balanceData.annual_reports : _balanceData.quarterly_reports;
+  const currency = (_balanceData.currency || "USD").toUpperCase();
 
-  renderBalanceChart(reports);
+  renderBalanceChart(reports, currency);
   renderBalanceRatios(reports);
-  document.getElementById("result-balance").innerHTML = renderBalanceTable(reports);
+  document.getElementById("result-balance").innerHTML = renderBalanceTable(reports, currency);
 
   document.querySelectorAll("#balance-toggle .period-btn").forEach(b => {
     b.classList.toggle("active", b.dataset.period === period);
@@ -519,35 +540,39 @@ const CASHFLOW_KEY_METRICS = [
 ];
 
 const CASHFLOW_RATIO_DEFS = [
-  { label: "Free Cash Flow",         fn: r => r["Free Cash Flow"] != null ? r["Free Cash Flow"] / 1e9 : null,        fmt: "B" },
-  { label: "CapEx",                  fn: r => r["Capital Expenditure"] != null ? r["Capital Expenditure"] / 1e9 : null, fmt: "B" },
+  { label: "Free Cash Flow",         fn: r => r["Free Cash Flow"],        fmt: "abs" },
+  { label: "CapEx",                  fn: r => r["Capital Expenditure"],    fmt: "abs" },
   { label: "CapEx % of OCF",         fn: r => ratio(Math.abs(r["Capital Expenditure"]), r["Operating Cash Flow"]) },
   { label: "FCF / Operating CF",     fn: r => ratio(r["Free Cash Flow"], r["Operating Cash Flow"]) },
   { label: "D&A % of OCF",           fn: r => ratio(r["Depreciation And Amortization"], r["Operating Cash Flow"]) },
   { label: "Net Income / OCF",       fn: r => ratio(r["Net Income From Continuing Operations"], r["Operating Cash Flow"]) },
 ];
 
-function renderCashflowChart(reports) {
+function renderCashflowChart(reports, dataCurrency = "USD") {
   const wrap = document.getElementById("cashflow-chart-wrap");
   wrap.style.display = "block";
 
   const labels   = reports.map(r => formatPeriod(r[dateKey(r)] || ""));
   const unit     = chartUnit();
+  const mult     = chartMultiplier(dataCurrency);
   const datasets = CASHFLOW_CHART_METRICS.map((metric, i) => ({
     label: metric,
     data: reports.map(r => {
       const v = r[metric];
-      return v != null ? +((v * _currencyRate) / chartDivisor()).toFixed(2) : null;
+      return v != null ? +(v * mult).toFixed(2) : null;
     }),
-    backgroundColor: CASHFLOW_CHART_COLORS[i] + "bb",
     borderColor: CASHFLOW_CHART_COLORS[i],
-    borderWidth: 1,
-    borderRadius: 4,
+    backgroundColor: CASHFLOW_CHART_COLORS[i] + "22",
+    borderWidth: 2,
+    tension: 0.3,
+    pointRadius: 4,
+    pointHoverRadius: 6,
+    fill: false,
   }));
 
   if (_cashflowChart) _cashflowChart.destroy();
   _cashflowChart = new Chart(document.getElementById("cashflow-chart"), {
-    type: "bar",
+    type: "line",
     data: { labels, datasets },
     options: {
       responsive: true,
@@ -563,7 +588,7 @@ function renderCashflowChart(reports) {
   });
 }
 
-function renderCashflowRatios(reports) {
+function renderCashflowRatios(reports, dataCurrency = "USD") {
   const el = document.getElementById("cashflow-ratios");
   if (!reports || reports.length === 0) { el.style.display = "none"; return; }
 
@@ -572,14 +597,8 @@ function renderCashflowRatios(reports) {
     const val = def.fn(recent);
     let display = "—";
     if (val != null) {
-      if (def.fmt === "B") {
-        // val is pre-divided by 1e9 (USD billions); convert to display currency
-        if (_currencyCode === "INR") {
-          const crores = val * _currencyRate * 100; // USD B → INR Cr (1B = 100 Cr)
-          display = "₹" + (crores < 0 ? "−" : "") + Math.abs(crores).toFixed(0) + " Cr";
-        } else {
-          display = "$" + (val < 0 ? "−" : "") + Math.abs(val).toFixed(2) + " B";
-        }
+      if (def.fmt === "abs") {
+        display = formatValue(val, dataCurrency);
       } else {
         display = val.toFixed(1) + "%";
       }
@@ -592,7 +611,7 @@ function renderCashflowRatios(reports) {
   el.innerHTML = `<div class="ratio-heading">Key Metrics — Most Recent Period</div>${cards}`;
 }
 
-function renderCashflowTable(reports) {
+function renderCashflowTable(reports, dataCurrency = "USD") {
   if (!reports || reports.length === 0) return '<p class="no-data">No data available.</p>';
 
   const dates   = reports.map(r => r[dateKey(r)] || "");
@@ -607,7 +626,7 @@ function renderCashflowTable(reports) {
     const cells = reports.map(r => {
       const v = r[key];
       const cls = typeof v === "number" && v < 0 ? " class=\"neg\"" : "";
-      return `<td${cls}>${formatValue(v)}</td>`;
+      return `<td${cls}>${formatValue(v, dataCurrency)}</td>`;
     }).join("");
     const highlight = CASHFLOW_KEY_METRICS.includes(key) ? " class=\"key-row\"" : "";
     return `<tr${highlight}><td class="metric-name">${key}</td>${cells}</tr>`;
@@ -624,11 +643,12 @@ function renderCashflowTable(reports) {
 
 function showCashflowPeriod(period) {
   if (!_cashflowData) return;
-  const reports = period === "annual" ? _cashflowData.annual_reports : _cashflowData.quarterly_reports;
+  const reports  = period === "annual" ? _cashflowData.annual_reports : _cashflowData.quarterly_reports;
+  const currency = (_cashflowData.currency || "USD").toUpperCase();
 
-  renderCashflowChart(reports);
-  renderCashflowRatios(reports);
-  document.getElementById("result-cashflow").innerHTML = renderCashflowTable(reports);
+  renderCashflowChart(reports, currency);
+  renderCashflowRatios(reports, currency);
+  document.getElementById("result-cashflow").innerHTML = renderCashflowTable(reports, currency);
 
   document.querySelectorAll("#cashflow-toggle .period-btn").forEach(b => {
     b.classList.toggle("active", b.dataset.period === period);
@@ -689,8 +709,11 @@ function groupDividendsByQuarter(records) {
     .map(([label, amount]) => ({ label, amount }));
 }
 
-function divSign()         { return _currencyCode === "INR" ? "₹" : "$"; }
-function divAmount(raw)    { return _currencyCode === "INR" ? raw * _currencyRate : raw; }
+function divSign()                    { return _currencyCode === "INR" ? "₹" : "$"; }
+function divAmount(raw, dataCurrency = "USD") {
+  if (_currencyCode === "INR") return dataCurrency === "INR" ? raw : raw * _currencyRate;
+  return dataCurrency === "INR" ? raw / (_currencyRate || 83.5) : raw;
+}
 
 function renderDividendsStats(records) {
   const el = document.getElementById("dividends-stats");
@@ -700,13 +723,14 @@ function renderDividendsStats(records) {
   const total     = records.reduce((s, r) => s + r.amount, 0);
   const years     = new Set(records.map(r => new Date(r.date).getFullYear())).size;
   const s         = divSign();
+  const dc        = (_dividendsData.currency || "USD").toUpperCase();
 
   const stats = [
     { label: "Total Payments",       value: records.length },
-    { label: "Most Recent",          value: s + divAmount(recent.amount).toFixed(4) },
-    { label: "Avg Annual Div/Share", value: s + divAmount(total / years).toFixed(4) },
+    { label: "Most Recent",          value: s + divAmount(recent.amount, dc).toFixed(4) },
+    { label: "Avg Annual Div/Share", value: s + divAmount(total / years, dc).toFixed(4) },
     { label: "Years of History",     value: years },
-    { label: "Cumulative / Share",   value: s + divAmount(total).toFixed(2) },
+    { label: "Cumulative / Share",   value: s + divAmount(total, dc).toFixed(2) },
   ];
 
   el.style.display = "flex";
@@ -717,7 +741,8 @@ function renderDividendsStats(records) {
 function renderDividendsChart(grouped) {
   const wrap = document.getElementById("dividends-chart-wrap");
   wrap.style.display = "block";
-  const s = divSign();
+  const s  = divSign();
+  const dc = (_dividendsData.currency || "USD").toUpperCase();
 
   if (_dividendsChart) _dividendsChart.destroy();
   _dividendsChart = new Chart(document.getElementById("dividends-chart"), {
@@ -726,11 +751,14 @@ function renderDividendsChart(grouped) {
       labels: grouped.map(r => r.label),
       datasets: [{
         label: `Dividend per Share (${s})`,
-        data: grouped.map(r => +divAmount(r.amount).toFixed(4)),
-        backgroundColor: "#10b981bb",
+        data: grouped.map(r => +divAmount(r.amount, dc).toFixed(4)),
         borderColor: "#10b981",
-        borderWidth: 1,
-        borderRadius: 4,
+        backgroundColor: "#10b98122",
+        borderWidth: 2,
+        tension: 0.3,
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        fill: false,
       }],
     },
     options: {
@@ -749,9 +777,10 @@ function renderDividendsChart(grouped) {
 
 function renderDividendsTable(grouped) {
   if (!grouped || grouped.length === 0) return '<p class="no-data">No dividend data available.</p>';
-  const s = divSign();
+  const s  = divSign();
+  const dc = (_dividendsData.currency || "USD").toUpperCase();
   const rows = [...grouped].reverse().map(r =>
-    `<tr><td class="metric-name">${r.label}</td><td>${s}${divAmount(r.amount).toFixed(4)}</td></tr>`
+    `<tr><td class="metric-name">${r.label}</td><td>${s}${divAmount(r.amount, dc).toFixed(4)}</td></tr>`
   ).join("");
   return `
     <div class="fin-table-wrap" style="max-height:400px">

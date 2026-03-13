@@ -24,8 +24,10 @@ class CashFlow:
         ticker = yf.Ticker(symbol)
         annual    = json.loads(ticker.cashflow.T.reset_index().to_json(orient="records", date_format="iso"))
         quarterly = json.loads(ticker.quarterly_cashflow.T.reset_index().to_json(orient="records", date_format="iso"))
+        currency  = (ticker.fast_info.currency or "USD").upper()
         return {
             "symbol": symbol.upper(),
+            "currency": currency,
             "annual_reports": annual,
             "quarterly_reports": quarterly,
         }
